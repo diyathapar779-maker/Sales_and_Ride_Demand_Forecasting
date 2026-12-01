@@ -2,7 +2,7 @@
 
 A machine learning project that predicts retail **units sold** using an **XGBoost regression model**, deployed as an interactive **Streamlit** web app.
 
-🔗 **Live app:** _add your Streamlit app link here_
+🔗 **Live app:** https://sales-forecasting-webapp-by-diya.streamlit.app/
 
 ---
 
