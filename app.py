@@ -81,3 +81,100 @@ if submit:
         st.success(f"Predicted Units Sold: {float(prediction[0]):.2f}")
     except Exception as e:
         st.error(f"Prediction Error: {e}")
+
+
+# ------------------------------------------------------------------
+# Forecast graph for an upcoming period
+# ------------------------------------------------------------------
+st.markdown("---")
+st.header("📈 Forecast Graph")
+st.write("Select product(s) and an upcoming period to see predicted units sold per day.")
+
+with st.form("forecast_form"):
+    c1, c2 = st.columns(2)
+
+    with c1:
+        f_store = st.selectbox("Store ID ", [f"S{i:03d}" for i in range(1, 6)])
+        f_products = st.multiselect(
+            "Product(s)",
+            [f"P{i:04d}" for i in range(1, 21)],
+            default=["P0001"],
+            max_selections=5,
+        )
+        f_category = st.selectbox(
+            "Product Category ",
+            ["Groceries", "Toys", "Electronics", "Furniture", "Clothing"],
+        )
+        f_region = st.selectbox("Region ", ["North", "South", "East", "West"])
+        f_start = st.date_input("Forecast start date", value=datetime.date.today())
+        f_days = st.selectbox("Forecast period", [7, 14, 30, 60, 90],
+                              index=2, format_func=lambda d: f"Next {d} days")
+
+    with c2:
+        f_inventory = st.number_input("Inventory Level ", min_value=0, value=200)
+        f_price = st.number_input("Product Price ", min_value=0.0, value=50.0)
+        f_discount = st.selectbox("Discount (%) ", [0, 5, 10, 15, 20], index=2)
+        f_comp = st.number_input("Competitor Pricing ", min_value=0.0, value=50.0)
+        f_weather = st.selectbox("Weather Condition ", ["Sunny", "Rainy", "Cloudy", "Snowy"])
+        f_season = st.selectbox("Seasonality ", ["Winter", "Spring", "Summer", "Autumn"])
+        f_holiday = st.selectbox(
+            "Holiday/Promotion ", [0, 1],
+            format_func=lambda x: "Yes" if x == 1 else "No",
+        )
+
+    forecast_btn = st.form_submit_button("Generate Forecast")
+
+if forecast_btn:
+    if not f_products:
+        st.warning("Please select at least one product.")
+    else:
+        dates = pd.date_range(f_start, periods=f_days, freq="D")
+        rows = []
+        for pid in f_products:
+            for d in dates:
+                rows.append({
+                    "Store ID": f_store,
+                    "Product ID": pid,
+                    "Category": f_category,
+                    "Region": f_region,
+                    "Inventory Level": f_inventory,
+                    "Price": f_price,
+                    "Discount": f_discount,
+                    "Weather Condition": f_weather,
+                    "Holiday/Promotion": f_holiday,
+                    "Competitor Pricing": f_comp,
+                    "Seasonality": f_season,
+                    "Year": d.year,
+                    "Month": d.month,
+                    "Day": d.day,
+                    "Day of week": d.weekday(),
+                    "Quarter": (d.month - 1) // 3 + 1,
+                })
+        batch = pd.DataFrame(rows)
+
+        try:
+            preds = model.predict(preprocessor.transform(batch))
+            batch["Date"] = pd.to_datetime(
+                dict(year=batch["Year"], month=batch["Month"], day=batch["Day"])
+            )
+            batch["Predicted Units Sold"] = preds.astype(float)
+
+            chart_df = batch.pivot(
+                index="Date", columns="Product ID", values="Predicted Units Sold"
+            )
+
+            st.subheader(f"Forecast: {dates[0].date()} to {dates[-1].date()}")
+            st.line_chart(chart_df)
+
+            summary = chart_df.agg(["sum", "mean", "max"]).T
+            summary.columns = ["Total Units", "Avg per Day", "Peak Day"]
+            st.dataframe(summary.round(2), use_container_width=True)
+
+            st.download_button(
+                "Download forecast (CSV)",
+                chart_df.round(2).to_csv().encode("utf-8"),
+                file_name="forecast.csv",
+                mime="text/csv",
+            )
+        except Exception as e:
+            st.error(f"Forecast Error: {e}")
