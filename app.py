@@ -1,68 +1,60 @@
-
+import os
+import datetime
 import streamlit as st
 import pandas as pd
 import joblib
 
-# Page configuration
-st.set_page_config(
-    page_title="Retail Sales Forecasting",
-    page_icon="📊",
-    layout="wide"
-)
+st.set_page_config(page_title="Retail Sales Forecasting", page_icon="📊", layout="wide")
 
-# Load trained model and preprocessing pipeline
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
 @st.cache_resource
 def load_models():
-    model = joblib.load("xgboost_regression_model.pkl")
-    preprocessor = joblib.load("preprocessing_pipeline.pkl")
+    model = joblib.load(os.path.join(BASE_DIR, "xgboost_regression_model.pkl"))
+    preprocessor = joblib.load(os.path.join(BASE_DIR, "preprocessing_pipeline.pkl"))
     return model, preprocessor
 
-model, preprocessor = load_models()
 
-# Application heading
+try:
+    model, preprocessor = load_models()
+except Exception as e:
+    st.error(f"Could not load model files: {e}")
+    st.stop()
+
 st.title("📊 Retail Sales Forecasting")
-st.write("Predict retail sales using an XGBoost Regression Model.")
-
-st.success("XGBoost Model and Preprocessor loaded successfully!")
+st.write("Predict units sold using an XGBoost Regression Model.")
 
 st.header("Enter Sales Details")
 
-# Input form
 with st.form("sales_prediction_form"):
-
     col1, col2 = st.columns(2)
 
     with col1:
-        store_id = st.number_input("Store ID", min_value=0, value=1)
-        product_id = st.number_input("Product ID", min_value=0, value=101)
-        category = st.text_input("Product Category", value="Electronics")
-        region = st.text_input("Region", value="North")
-        inventory = st.number_input("Inventory Level", min_value=0, value=100)
-        price = st.number_input("Product Price", min_value=0.0, value=500.0)
-        discount = st.number_input("Discount", min_value=0.0, value=10.0)
-        weather = st.text_input("Weather Condition", value="Sunny")
+        store_id = st.selectbox("Store ID", [f"S{i:03d}" for i in range(1, 6)])
+        product_id = st.selectbox("Product ID", [f"P{i:04d}" for i in range(1, 21)])
+        category = st.selectbox(
+            "Product Category",
+            ["Groceries", "Toys", "Electronics", "Furniture", "Clothing"],
+        )
+        region = st.selectbox("Region", ["North", "South", "East", "West"])
+        inventory = st.number_input("Inventory Level", min_value=0, value=200)
+        price = st.number_input("Product Price", min_value=0.0, value=50.0)
+        discount = st.selectbox("Discount (%)", [0, 5, 10, 15, 20], index=2)
 
     with col2:
-        holiday = st.number_input("Holiday/Promotion", value=0)
-        competitor_price = st.number_input(
-            "Competitor Pricing", min_value=0.0, value=480.0
+        weather = st.selectbox("Weather Condition", ["Sunny", "Rainy", "Cloudy", "Snowy"])
+        holiday = st.selectbox(
+            "Holiday/Promotion", [0, 1],
+            format_func=lambda x: "Yes" if x == 1 else "No",
         )
-        seasonality = st.text_input("Seasonality", value="Winter")
-        year = st.number_input("Year", min_value=2000, value=2026)
-        month = st.number_input("Month", min_value=1, max_value=12, value=12)
-        day = st.number_input("Day", min_value=1, max_value=31, value=1)
-        day_of_week = st.number_input(
-            "Day of week", min_value=0, max_value=6, value=1
-        )
-        quarter = st.number_input(
-            "Quarter", min_value=1, max_value=4, value=4
-        )
+        competitor_price = st.number_input("Competitor Pricing", min_value=0.0, value=50.0)
+        seasonality = st.selectbox("Seasonality", ["Winter", "Spring", "Summer", "Autumn"])
+        date = st.date_input("Date", value=datetime.date.today())
 
     submit = st.form_submit_button("Predict Sales")
 
-# Prediction
 if submit:
-
     input_data = pd.DataFrame([{
         "Store ID": store_id,
         "Product ID": product_id,
@@ -75,19 +67,17 @@ if submit:
         "Holiday/Promotion": holiday,
         "Competitor Pricing": competitor_price,
         "Seasonality": seasonality,
-        "Year": year,
-        "Month": month,
-        "Day": day,
-        "Day of week": day_of_week,
-        "Quarter": quarter
+        "Year": date.year,
+        "Month": date.month,
+        "Day": date.day,
+        "Day of week": date.weekday(),
+        "Quarter": (date.month - 1) // 3 + 1,
     }])
 
     try:
-        processed_data = preprocessor.transform(input_data)
-        prediction = model.predict(processed_data)
-
+        processed = preprocessor.transform(input_data)
+        prediction = model.predict(processed)
         st.subheader("Prediction Result")
-        st.success(f"Predicted Sales: {prediction[0]:.2f}")
-
+        st.success(f"Predicted Units Sold: {float(prediction[0]):.2f}")
     except Exception as e:
         st.error(f"Prediction Error: {e}")
